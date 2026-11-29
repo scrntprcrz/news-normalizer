@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>News Normalizer · Resultados</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif}body{max-width:1100px;margin:30px auto;padding:0 18px;line-height:1.45}nav{display:flex;gap:18px}a{color:inherit}button,input,select{font:inherit;padding:8px}button{cursor:pointer}main{display:grid;grid-template-columns:350px minmax(0,1fr);gap:22px}#items{padding:0;list-style:none;max-height:72vh;overflow:auto}#items li{border-bottom:1px solid #8885;padding:12px 0}#items button{display:block;text-align:left;width:100%;overflow-wrap:anywhere}small{opacity:.7}pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid #8885;border-radius:6px;max-height:65vh}details{margin:12px 0}summary{cursor:pointer;font-weight:600}#detail-url{overflow-wrap:anywhere}#status{margin:12px 0}@media(max-width:760px){main{display:block}#items{max-height:310px}}
+</style>
+</head>
+<body>
+<nav><a href="/">Enviar URLs</a><a href="/results">Resultados SQLite</a><a href="/docs">API</a></nav>
+<h1>Noticias en SQLite</h1>
+<p>Una URL es una clave. Cada fuente conserva sus JSON originales y el resultado NLP independiente.</p>
+<label for="api-key">X-API-Key (si configuraste una)</label> <input id="api-key" type="password" autocomplete="off">
+<label for="filter">Estado</label> <select id="filter"><option value="">Todos</option><option value="pending_lightpanda">Pendiente Lightpanda</option><option value="running_lightpanda">Procesando Lightpanda</option><option value="waiting_brave">Esperando Brave</option><option value="running_brave">Procesando Brave</option><option value="completed">Completados</option><option value="partial">Parciales</option><option value="failed">Fallidos</option></select>
+<button id="refresh">Actualizar</button>
+<p id="status" role="status" aria-live="polite"></p>
+<main>
+<section><h2>URLs</h2><ul id="items"></ul><button id="more" hidden>Más resultados</button></section>
+<section><h2>Detalle</h2><div id="detail">Selecciona una URL para ver sus JSON.</div></section>
+</main>
+<script>
+const itemsElement = document.querySelector("#items");
+const detailElement = document.querySelector("#detail");
+const statusElement = document.querySelector("#status");
+const moreButton = document.querySelector("#more");
+let offset = 0;
+const PAGE_SIZE = 50;
+
+function headers() {
+  const key = document.querySelector("#api-key").value;
+  return key ? { "X-API-Key": key } : {};
+}
+
+async function loadJson(path) {
+  const response = await fetch(path, { headers: headers() });
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.detail || `HTTP ${response.status}`);
+  return value;
+}
+
+function addText(parent, tag, value) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  parent.appendChild(element);
+  return element;
+}
+
+function addJsonBlock(parent, title, value) {
+  const details = document.createElement("details");
+  details.open = title === "nlp" || title === "mergedNlp";
+  addText(details, "summary", title);
+  addText(details, "pre", JSON.stringify(value, null, 2));
+  parent.appendChild(details);
+}
+
+async function showArticle(url) {
+  detailElement.textContent = "Cargando...";
+  try {
+    const article = await loadJson(`/article?url=${encodeURIComponent(url)}`);
+    detailElement.textContent = "";
+    addText(detailElement, "h3", article.url);
+    addText(detailElement, "p", `Estado: ${article.status} · Modo: ${article.mode}`);
+    if (article.last_error) addText(detailElement, "p", article.last_error);
+    addJsonBlock(detailElement, "mergedNlp", article.mergedNlp);
+    for (const source of ["lightpanda", "brave"]) {
+      const wrapper = document.createElement("section");
+      addText(wrapper, "h3", `Fuente: ${source}`);
+      const payload = article.sources[source];
+      if (payload) {
+        for (const key of ["nlp", "newsArticle", "trafilatura", "newspaper", "pageMetadata"]) {
+          addJsonBlock(wrapper, key, payload[key]);
+        }
+      } else {
+        addText(wrapper, "p", "Todavía no hay extracción de esta fuente.");
+      }
+      detailElement.appendChild(wrapper);
+    }
+  } catch (error) {
+    detailElement.textContent = `Error: ${error.message}`;
+  }
+}
+
+async function refresh(reset = true) {
+  if (reset) {
+    offset = 0;
+    itemsElement.textContent = "";
+  }
+  try {
+    const status = document.querySelector("#filter").value;
+    const query = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
+    if (status) query.set("status", status);
+    const result = await loadJson(`/articles?${query}`);
+    for (const item of result.items) {
+      const row = document.createElement("li");
+      const button = addText(row, "button", item.url);
+      button.type = "button";
+      button.addEventListener("click", () => showArticle(item.url));
+      addText(row, "small", `${item.status} · LP: ${item.has_lightpanda ? "sí" : "no"} · Brave: ${item.has_brave ? "sí" : "no"}`);
+      itemsElement.appendChild(row);
+    }
+    offset += result.items.length;
+    moreButton.hidden = offset >= result.total;
+    statusElement.textContent = `${result.total} URL(s) registradas · ${offset} visibles`;
+  } catch (error) {
+    statusElement.textContent = `Error: ${error.message}`;
+  }
+}
+
+document.querySelector("#refresh").addEventListener("click", () => refresh());
+document.querySelector("#filter").addEventListener("change", () => refresh());
+moreButton.addEventListener("click", () => refresh(false));
+refresh();
+const selectedUrl = new URLSearchParams(location.search).get("url");
+if (selectedUrl) showArticle(selectedUrl);
+</script>
+</body>
+</html>

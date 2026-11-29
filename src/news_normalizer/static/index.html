@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>News Normalizer · Cola en vivo</title>
+<style>
+:root{color-scheme:light;font:15px system-ui,-apple-system,sans-serif;background:#f6f7f9;color:#20242b}
+*{box-sizing:border-box}body{max-width:1100px;margin:32px auto;padding:0 22px;line-height:1.5}
+h1{font-size:1.85rem;margin:14px 0 4px}h2{font-size:1.15rem;margin:0 0 10px}p{margin:7px 0 16px}nav{display:flex;gap:18px;font-size:.93rem}a{color:#15569a}nav a{text-decoration:none}
+section.panel{background:white;border:1px solid #dde1e7;border-radius:12px;padding:22px;margin:18px 0}small,.muted{color:#5f6875}textarea{width:100%;height:126px;resize:vertical;padding:11px;border:1px solid #b8c1cc;border-radius:7px;font:inherit}
+fieldset{border:0;padding:0;margin:17px 0}legend{font-weight:700;margin-bottom:9px}.mode-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.mode-option{border:1px solid #cbd3dc;border-radius:8px;padding:11px 12px;cursor:pointer;display:flex;gap:10px;align-items:flex-start}.mode-option:has(input:checked){background:#eff6ff;border-color:#2768b2}.mode-option input{margin-top:5px;accent-color:#2768b2}.mode-option strong{display:block;font-size:.93rem}.mode-option small{display:block}
+#diagram{background:#121c2c;color:#e5edf7;border-radius:8px;padding:17px;overflow:auto;white-space:pre;font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;margin:12px 0 16px}
+.controls{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}.controls label{font-size:.93rem}button{background:#1d5fa6;color:#fff;border:0;border-radius:7px;padding:11px 17px;font:inherit;font-weight:600;cursor:pointer}button:disabled{opacity:.55;cursor:wait}#feedback{min-height:24px;font-weight:550}
+.monitor-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.connection{font-size:.84rem;color:#596474}.connection::before{content:'●';margin-right:6px}.connection[data-state="connected"]{color:#247342}.connection[data-state="offline"]{color:#aa4a1c}
+progress{width:100%;height:13px;accent-color:#2b76bc;margin:10px 0 4px}.metric-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.metric{border:1px solid #e1e5eb;padding:11px;border-radius:8px}.metric b{display:block;font-size:1.5rem}.metric span{color:#5a6371;font-size:.82rem}
+.counts{font-size:.88rem;color:#596474;margin-bottom:15px}.queue-list{list-style:none;margin:0;padding:0;max-height:540px;overflow:auto}.queue-list li{display:grid;grid-template-columns:140px minmax(0,1fr);gap:12px;border-top:1px solid #e5e7eb;padding:11px 0;align-items:start}.queue-list a{display:block;overflow-wrap:anywhere;font-size:.9rem}.queue-list small{display:block;margin-top:3px}.state{font-size:.79rem;font-weight:600;color:#334155}.state[data-kind="failed"]{color:#ad3026}.state[data-kind="completed"]{color:#207344}.state[data-kind="running_lightpanda"],.state[data-kind="running_brave"]{color:#1766b0}.state[data-kind="waiting_brave"]{color:#865d08}
+#empty{color:#5f6875;padding:14px 0}.footer-link{display:inline-block;margin-top:14px;font-weight:600}details.advanced{margin-top:12px;color:#5f6875;font-size:.88rem}details.advanced input{padding:7px;border:1px solid #cbd3dc;border-radius:5px}pre{overflow:auto}
+@media(max-width:660px){body{margin:18px auto;padding:0 14px}.mode-options{grid-template-columns:1fr}.metric-row{grid-template-columns:repeat(2,1fr)}.queue-list li{grid-template-columns:1fr;gap:2px}section.panel{padding:16px}#diagram{font-size:11px;padding:10px}}
+</style>
+</head>
+<body>
+<nav><a href="/">Cola en vivo</a><a href="/results">Resultados y JSON</a><a href="/docs">API</a></nav>
+<h1>News Normalizer</h1>
+<p class="muted">Pegas URLs, entran a SQLite y se procesan de una en una. Brave continúa los trabajos que le correspondan cuando su extensión está activa.</p>
+<section class="panel">
+<h2>Agregar noticias</h2>
+<form id="form">
+<label for="urls"><strong>URLs (una por línea)</strong></label>
+<textarea id="urls" placeholder="https://medio.com/noticia-1&#10;https://medio.com/noticia-2" required></textarea>
+<fieldset>
+<legend>Modo de extracción</legend>
+<div class="mode-options">
+<label class="mode-option"><input type="radio" name="mode" value="fallback" checked><span><strong>Fallback</strong><small>Lightpanda; Brave solo si falla</small></span></label>
+<label class="mode-option"><input type="radio" name="mode" value="both"><span><strong>Ambos</strong><small>Lightpanda y luego Brave, dos resultados</small></span></label>
+<label class="mode-option"><input type="radio" name="mode" value="lightpanda"><span><strong>Solo Lightpanda</strong><small>Sin usar la extensión</small></span></label>
+<label class="mode-option"><input type="radio" name="mode" value="brave"><span><strong>Solo Brave</strong><small>La extensión procesa todas las URLs</small></span></label>
+</div>
+</fieldset>
+<p class="muted">Así pasa cada URL por el pipeline:</p>
+<pre id="diagram" aria-live="polite"></pre>
+<div class="controls"><label><input type="checkbox" id="retry"> Reprocesar URLs existentes</label><button type="submit">Agregar a la cola</button></div>
+<details class="advanced"><summary>Opciones avanzadas</summary><label for="api-key">Clave API, solo si la configuraste: </label><input type="password" id="api-key" autocomplete="off"></details>
+<p id="feedback" role="status" aria-live="polite"></p>
+</form>
+</section>
+<section class="panel" id="monitor">
+<div class="monitor-head"><h2>Cola en vivo</h2><span class="connection" data-state="offline" id="connection">Conectando por WebSocket…</span></div>
+<p class="muted">No es otra extracción: la cola guarda las URLs pendientes y asigna cada una a Lightpanda o a la extensión Brave, según el modo.</p>
+<div class="metric-row">
+<div class="metric"><b id="total">0</b><span>Total</span></div>
+<div class="metric"><b id="waiting">0</b><span>En espera</span></div>
+<div class="metric"><b id="active">0</b><span>Procesando</span></div>
+<div class="metric"><b id="completed">0</b><span>Finalizados</span></div>
+</div>
+<label for="progress"><strong id="progress-label">0 % finalizado</strong></label>
+<progress id="progress" value="0" max="100"></progress>
+<p class="counts" id="counts"></p>
+<ul class="queue-list" id="queue-list"></ul>
+<p id="empty">Todavía no hay noticias en la cola.</p>
+<a class="footer-link" href="/results">Ver todos los JSON guardados en SQLite</a>
+</section>
+<script>
+const form = document.querySelector("#form");
+const feedback = document.querySelector("#feedback");
+const diagram = document.querySelector("#diagram");
+const queueList = document.querySelector("#queue-list");
+const connection = document.querySelector("#connection");
+const diagrams = {
+  fallback: `URL → SQLite (cola)
+       │
+       ▼
+   Lightpanda ── éxito ──► Newspaper4k + Trafilatura ─► NLP ─► JSON
+       │
+       └─ falla ────────► Brave ─► Newspaper4k + Trafilatura ─► NLP ─► JSON`,
+  both: `URL → SQLite (cola)
+       │
+       ▼
+   Lightpanda ─► Newspaper4k + Trafilatura ─► NLP ─► JSON Lightpanda
+       │
+       ▼
+      Brave ────► Newspaper4k + Trafilatura ─► NLP ─► JSON Brave
+       │
+       ▼
+   SQLite: 2 extracciones separadas`,
+  lightpanda: `URL → SQLite (cola)
+       │
+       ▼
+   Lightpanda
+       │
+       ▼
+   Newspaper4k + Trafilatura
+       │
+       ▼
+   spaCy + GLiNER + KeyBERT + RapidFuzz
+       │
+       ▼
+   JSON → SQLite`,
+  brave: `URL → SQLite (cola)
+       │
+       ▼
+   Extensión Brave (abre la URL)
+       │
+       ▼
+   HTML → Python
+       │
+       ▼
+   Newspaper4k + Trafilatura
+       │
+       ▼
+   spaCy + GLiNER + KeyBERT + RapidFuzz
+       │
+       ▼
+   JSON → SQLite`
+};
+const stateLabels = {
+  pending_lightpanda: "Pendiente Lightpanda",
+  running_lightpanda: "Procesando Lightpanda",
+  waiting_brave: "Esperando Brave",
+  running_brave: "Procesando Brave",
+  completed: "Completada",
+  partial: "Parcial",
+  failed: "Fallida"
+};
+
+function selectedMode() {
+  return form.querySelector('input[name="mode"]:checked').value;
+}
+
+function updateDiagram() {
+  diagram.textContent = diagrams[selectedMode()];
+}
+
+function updateCount(id, value) {
+  document.getElementById(id).textContent = String(value);
+}
+
+function addText(parent, tag, value, className) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  if (className) element.className = className;
+  parent.append(element);
+  return element;
+}
+
+function renderQueue(snapshot) {
+  for (const key of ["total", "waiting", "active", "completed"]) updateCount(key, snapshot[key]);
+  document.querySelector("#progress").value = snapshot.progress;
+  document.querySelector("#progress-label").textContent = `${snapshot.progress} % finalizado`;
+  const counts = snapshot.counts;
+  document.querySelector("#counts").textContent = `Completadas: ${counts.completed} · Parciales: ${counts.partial} · Fallidas: ${counts.failed} · Esperando Brave: ${counts.waiting_brave}`;
+  queueList.replaceChildren();
+  document.querySelector("#empty").hidden = snapshot.total > 0;
+  for (const item of snapshot.items) {
+    const row = document.createElement("li");
+    const status = addText(row, "span", stateLabels[item.status] || item.status, "state");
+    status.dataset.kind = item.status;
+    const info = document.createElement("div");
+    const link = addText(info, "a", item.url);
+    link.href = `/results?url=${encodeURIComponent(item.url)}`;
+    const sources = [item.has_lightpanda && "Lightpanda ✓", item.has_brave && "Brave ✓"].filter(Boolean);
+    addText(info, "small", `${item.mode} · ${sources.join(" · ") || "Sin resultados aún"}`);
+    if (item.last_error) addText(info, "small", item.last_error);
+    row.append(info);
+    queueList.append(row);
+  }
+}
+
+let reconnectDelay = 1000;
+function connectQueue() {
+  const key = document.querySelector("#api-key").value;
+  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const suffix = key ? `?key=${encodeURIComponent(key)}` : "";
+  const socket = new WebSocket(`${protocol}//${location.host}/ws/queue${suffix}`);
+  socket.onopen = () => {
+    reconnectDelay = 1000;
+    connection.dataset.state = "connected";
+    connection.textContent = "Conectado · WebSocket sin sondeo";
+  };
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type === "queue") renderQueue(message.data);
+  };
+  socket.onclose = () => {
+    connection.dataset.state = "offline";
+    connection.textContent = "Desconectado · reconectando...";
+    setTimeout(connectQueue, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+  };
+}
+
+form.addEventListener("change", (event) => {
+  if (event.target.name === "mode") updateDiagram();
+});
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const urls = document.querySelector("#urls").value.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  const headers = { "Content-Type": "application/json" };
+  const key = document.querySelector("#api-key").value;
+  if (key) headers["X-API-Key"] = key;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  feedback.textContent = "Añadiendo URLs…";
+  try {
+    const response = await fetch("/jobs", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ urls, mode: selectedMode(), retry: document.querySelector("#retry").checked })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(JSON.stringify(data.detail || data));
+    feedback.textContent = `Agregadas: ${data.accepted}. Ya existentes: ${data.existing}. La cola se actualizará automáticamente.`;
+    document.querySelector("#urls").value = "";
+  } catch (error) {
+    feedback.textContent = `Error: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+updateDiagram();
+connectQueue();
+</script>
+</body>
+</html>

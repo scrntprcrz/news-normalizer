@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "news-url-normalizer"
+version = "1.2.0"
+description = "News normalization, WebSocket queues, NLP and schema-free OSINT decision graphs"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+    "newspaper4k[nlp]>=0.9.6.1,<1.0",
+    "trafilatura>=2.0,<3.0",
+    "lightpanda>=1.0.3,<2.0",
+    "playwright>=1.50,<2.0",
+]
+
+[project.optional-dependencies]
+api = ["fastapi>=0.115,<1.0", "uvicorn[standard]>=0.30,<1.0"]
+nlp = ["spacy>=3.8,<4", "gliner>=0.2.20,<1", "rapidfuzz>=3.9,<4", "keybert>=0.9,<1", "sentence-transformers>=3,<6", "tiktoken", "protobuf", "sentencepiece"]
+
+[project.scripts]
+news-normalizer = "news_normalizer.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+news_normalizer = ["static/*.html"]

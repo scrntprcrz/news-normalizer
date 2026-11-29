@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Importación desde Brave</title>
+</head>
+<body>
+  <h1>Importar noticia abierta en Brave</h1>
+  <p id="status" role="status" aria-live="polite">Esperando el HTML de la pestaña original...</p>
+  <button id="copy" type="button" disabled>Copiar JSON</button>
+  <pre id="result"></pre>
+  <script>
+    const statusElement = document.querySelector("#status");
+    const resultElement = document.querySelector("#result");
+    const copyButton = document.querySelector("#copy");
+    let currentResult = "";
+    let received = false;
+
+    window.addEventListener("message", async (event) => {
+      if (received || event.source !== window.opener || event.data?.type !== "NEWS_IMPORT_HTML") return;
+      received = true;
+      statusElement.textContent = "Procesando HTML de Brave...";
+      try {
+        const response = await fetch("/extract/html", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: event.data.url, html: event.data.html })
+        });
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(typeof payload.detail === "string" ? payload.detail : `HTTP ${response.status}`);
+        }
+        currentResult = JSON.stringify(payload, null, 2);
+        resultElement.textContent = currentResult;
+        copyButton.disabled = false;
+        statusElement.textContent = "Extracción completada: Newspaper4k + Trafilatura.";
+      } catch (error) {
+        statusElement.textContent = `Error: ${error.message}`;
+      }
+    });
+
+    copyButton.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(currentResult);
+      statusElement.textContent = "JSON copiado.";
+    });
+
+    if (window.opener) {
+      window.opener.postMessage({ type: "NEWS_IMPORT_READY" }, "*");
+    } else {
+      statusElement.textContent = "Abre esta página usando el marcador desde la noticia.";
+    }
+  </script>
+</body>
+</html>

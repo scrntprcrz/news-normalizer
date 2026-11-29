@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brave News Queue</title>
+<style>
+body{font:14px system-ui,sans-serif;width:340px;margin:16px}button,input{font:inherit;padding:8px}button{cursor:pointer;margin:4px 4px 8px 0}input{display:block;width:94%;margin:6px 0 12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto;font-size:11px;background:#f5f5f5;padding:8px}a{color:#1767bd}#status{min-height:40px}
+</style>
+</head>
+<body>
+<h2>Brave News Queue</h2>
+<p>Recibe URLs por WebSocket, procesa en secuencia y conserva los JSON enriquecidos.</p>
+<label for="api-key">X-API-Key (solo si configuraste una)</label>
+<input id="api-key" type="password" autocomplete="off" placeholder="Opcional">
+<button id="start">Iniciar cola</button><button id="stop">Detener</button>
+<button id="manual">Extraer pestaña actual</button>
+<p id="status" aria-live="polite"></p>
+<p><a href="http://127.0.0.1:8000/results" target="_blank" rel="noopener">Ver noticias guardadas</a></p>
+<pre id="result"></pre>
+<script src="popup.js"></script>
+</body>
+</html>

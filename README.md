@@ -1,136 +1,81 @@
-# News Normalizer v11.1 — OSINT: conexiones observadas y preguntas de Laya
+<h1 align="center">News Normalizer</h1>
 
-Proyecto local con **FastAPI + SQLite + Lightpanda + extensión Brave MV2 + Newspaper4k + Trafilatura + spaCy/GLiNER/RapidFuzz/KeyBERT**. La interfaz de resultados usa **Vite, Vue 3, Tailwind, Vue Flow y Kevala/Laya WASM**. No requiere APIs comerciales.
+<p align="center">Local news extraction, structured normalization, NLP enrichment and visual classification.</p>
 
-## Corrección de conexiones de v11.1
+<p align="center">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
+  <img alt="Vue" src="https://img.shields.io/badge/Vue-3-42B883?logo=vue.js&logoColor=white">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
+  <img alt="Development progress (estimated): 80%" src="https://img.shields.io/badge/development-80%25-4c9a67">
+</p>
 
-- Las conexiones **noticia → topic / entidad** y **noticia → noticia por tema compartido** se muestran de entrada; antes estaban ocultas por filtros predeterminados.
-- El modo **Enfoque** no rellena el canvas con noticias desconectadas: presenta el nodo elegido, sus menciones, temas y noticias realmente relacionadas.
-- El inspector distingue conexiones registradas de las visibles; ninguna relación automática exige Laya.
-- El backend, SQLite, banco de preguntas, cola, WebSockets y extensión Brave permanecen intactos.
-- Consulta [GRAPH_CONTRACT.md](GRAPH_CONTRACT.md) para ver ejemplos del JSON real de los nodos, aristas y plantillas.
+News Normalizer is a personal software project for extracting news articles, converting them into structured JSON, enriching their content with NLP, and exploring relationships between articles through an interactive graph. It also supports configurable classification rules evaluated locally in the browser.
 
-## Qué cambia respecto a v10
+**Development progress: approximately 80%.** This is a provisional estimate based on the implemented features and remaining work, not a measured completion rate, test coverage, or model accuracy. Core extraction, storage, NLP, graph visualization and classification are implemented. End-to-end validation, security hardening and reproducible dependency installation remain pending.
 
-- **Se recupera el explorador y el inspector** de noticias, similares a la v9. El inspector tiene pestañas claras: Resumen, Preguntas, Claves, Uniones y JSON.
-- **Vista Enfoque**: presenta un nodo con sus vecinos y evita que cientos de nodos queden diminutos. La vista Todos sigue disponible. El drag & drop de posiciones en Todos persiste en SQLite; las posiciones en Enfoque son temporales para investigar sin reordenar todo el grafo.
-- **Banco de preguntas arrastrable**: puedes arrastrar una plantilla sobre un nodo o seleccionarlo y pulsar Añadir. Se guarda una copia editable de las preguntas en ese nodo.
-- **Varias preguntas por unión**: cada una tiene tipo `noul`, `choice` o `score`, claves A/B, opciones, respuestas que permiten pasar, umbral y peso. Hay un umbral y un peso para la unión completa.
-- **Navegador de rutas JSON**: elige claves de forma visual y previsualiza valores. También admite rutas manuales de `lodash.get` con puntos e índices de arrays.
-- **Laya por decisión**: no sobrescribe ni los campos de la noticia ni los resultados NLP. Cada pregunta guarda su respuesta y las rutas empleadas; el conjunto produce `pasa`, `no_pasa` o `incierto`.
-- **Cadena de paso condicional**: desde un nodo con plantillas asignadas, «Evaluar y propagar a vecinos» crea/evalúa relaciones hacia noticias o entidades relacionadas por el NLP y solo continúa desde hijos cuyas uniones pasan. Por seguridad de recursos limita el recorrido a 40 relaciones y 3 niveles. Para nodos propios sin vecinos, evalúa hasta 20 noticias.
-- **Compatible con v10**: conserva noticias, SQLite, extensión Brave, endpoints de cola y los links de una sola pregunta. Agrega nuevas tablas y campos sin borrarlos.
+## Features
 
-## Cómo se utiliza
+- Extract article HTML with Lightpanda over CDP or a Brave browser extension (Manifest V2).
+- Normalize article data into Schema.org `NewsArticle` JSON using Newspaper4k and Trafilatura, while retaining provider-specific extraction results.
+- Enrich articles with spaCy, GLiNER, KeyBERT and RapidFuzz.
+- Persist articles, extraction jobs, relationships, evidence and classification results in SQLite.
+- Track processing queues through WebSocket events.
+- Explore articles, entities, topics and custom documents in an interactive Vue Flow graph.
+- Create reusable question templates with JSON field projections, thresholds, weights and required conditions.
+- Evaluate binary, categorical and ordinal questions using Kevala/Laya WASM in the browser.
+- Route articles through classification circuits and propagate supported decisions to related nodes.
+- Inspect model outputs and evidence separately from the original article data.
 
-1. En `/results`, selecciona una noticia, topic o nodo propio desde el explorador. Verás sus datos y relaciones en el inspector derecho.
-2. Abre el **Banco** izquierdo. Arrastra una plantilla sobre el nodo del grafo, o selecciona el nodo y pulsa **Añadir al nodo**.
-3. En la pestaña **Preguntas** del inspector, edita las preguntas que tendrá **ese nodo**. No se altera la plantilla del banco ni otros nodos que la usen.
-4. Pulsa **Usar en unión**; selecciona nodo B o activa **Cruzar contra un conjunto** (por ejemplo, todas las noticias). Puedes guardar las uniones sin evaluarlas y ejecutarlas después.
-5. Selecciona una arista; en el inspector verás sus preguntas, probabilidades, umbrales, pesos y evidencia. Pulsa **Evaluar con Laya** y revisa/acepta/rechaza el resultado. En «Editar preguntas de esta unión» también puedes cambiar los nodos A y B; la evaluación anterior se invalida.
-6. Para procesar la cadena, pulsa **Evaluar y propagar a vecinos** desde el nodo con preguntas asignadas. Cuando una unión no pasa, la evaluación no sigue hacia ese hijo.
+## Architecture
 
-### Pipeline
-
-```text
-URLs → Lightpanda o Brave → Newspaper4k + Trafilatura → NewsArticle + NLP
-                                                              │
-                                              SQLite / nodos y documentos
-                                                              │
-                                      Banco de plantillas → Nodo A
-                                                              │
-                              Reglas con claves JSON A/B → Nodo B o conjunto
-                                                              │
-                                   Laya WASM, preguntas agrupadas por contexto JSON
-                                                              │
-                     [Pasa umbral y obligatorias?] ─────── No → Bloqueada
-                                    │
-                                   Sí
-                                    │
-                                   Arista → Siguiente hijo (si tiene preguntas)
+```mermaid
+flowchart TD
+    U[News URLs] --> L[Lightpanda / Playwright]
+    U --> B[Brave extension]
+    L --> E[Newspaper4k + Trafilatura]
+    B --> E
+    E --> N[Schema.org NewsArticle]
+    N --> P[NLP enrichment]
+    E --> S[(SQLite)]
+    P --> S
+    S --> G[Article relationship graph]
+    G --> V[Vue Flow workspace]
+    V --> R[JSON projections and rules]
+    R --> W[Kevala / Laya WASM]
+    W --> D[Conditional decisions and classification]
+    D --> S
 ```
 
-## Formato de reglas entre nodos
+Observed edges represent extracted mentions or shared topics. Evaluated edges represent configured questions between nodes; a model score is not independent verification of a claim. Source documents and model outputs are stored separately.
 
-Cada plantilla lleva varias preguntas System One. El mismo contrato se guarda como una copia por nodo y como instantánea de cada unión para mantener su historia.
+## Getting started
 
-```json
-{
-  "name": "Impacto sobre un harinero",
-  "description": "Filtra y clasifica los efectos relevantes para mi actividad",
-  "mode": "weighted",
-  "passThreshold": 0.7,
-  "weight": 1.5,
-  "rules": [
-    {
-      "id": "me_afecta",
-      "type": "noul",
-      "instructions": "¿$B afecta a la actividad de $A? Usa $GET_KEY como evidencia, no supongas impactos.",
-      "criteria": {},
-      "sourcePaths": ["profile.role", "profile.interests"],
-      "targetPaths": ["preferred.newsArticle.description", "mergedNlp.topics"],
-      "threshold": 0.68,
-      "weight": 2,
-      "required": true,
-      "accept": ["true"]
-    },
-    {
-      "id": "tipo_impacto",
-      "type": "choice",
-      "instructions": "¿Qué tipo de impacto para la actividad de A describe B?",
-      "criteria": {
-        "positivo": "beneficio demostrable",
-        "negativo": "riesgo o coste demostrable",
-        "neutro": "no hay efecto respaldado"
-      },
-      "sourcePaths": ["profile.sector"],
-      "targetPaths": ["preferred.newsArticle.articleBody"],
-      "threshold": 0.55,
-      "weight": 1,
-      "required": false,
-      "accept": ["positivo", "negativo"]
-    }
-  ]
-}
-```
+### Requirements
 
-**Claves:** `sourcePaths` obtiene datos de A, `targetPaths` de B. Las rutas aceptan notación `brave.nlp.topics[0].label`. Dejar una lista vacía hace que use las claves predeterminadas del nodo. En las instrucciones se sustituyen `$A` y `$B` por los nombres de nodos y `$GET_KEY` por los valores seleccionados de B. También puedes usar `{{A.profile.role}}` o `{{B.preferred.newsArticle.headline}}` para sustituir rutas concretas.
-
-### Condiciones de paso
-
-| Campo | Interpretación |
-|---|---|
-| `type` | `noul` (P verdadero), `choice` (opción), `score` (escala ordinal) |
-| `accept` | Respuestas consideradas favorables para **esa** pregunta |
-| `threshold` de pregunta | Mínimo de puntuación favorable para que pase |
-| `required` | Si falla una pregunta obligatoria, el conjunto no pasa |
-| `weight` de pregunta | Peso de esa pregunta dentro de la combinación |
-| `mode: weighted` | Media ponderada ≥ `passThreshold` y obligatorias superadas |
-| `mode: all` | Todas las preguntas deben pasar y la media superar el umbral |
-| `mode: any` | Al menos una debe pasar, respetando obligatorias y umbral general |
-| `weight` de unión | Importancia **visual** para grosor de aristas, no es probabilidad |
-
-**Importante:** los porcentajes de Laya son salidas del modelo y requieren calibración y revisión. No deben interpretarse como evidencia de hechos políticos, causas, ideologías ni consecuencias económicas. Guarda los textos y resultados para auditar cada decisión.
-
-## Instalación
-
-Python 3.12 recomendado, Node compatible con Vite 7 (Node 20.19+ o 22.12+).
+- Python 3.11 or newer (3.12 recommended).
+- Node.js compatible with Vite 7 (20.19+ or 22.12+).
+- A supported Lightpanda environment, or Brave with Manifest V2 extension support for browser-assisted extraction.
+- Network access for fetching articles and initial model downloads.
 
 ```bash
+git clone https://github.com/scrntprcrz/news-normalizer.git
+cd news-normalizer
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e ".[api,nlp]"
 python -m spacy download es_core_news_sm
+python -m spacy download en_core_web_sm
 ```
 
-**Terminal 1**:
+Start the API in the first terminal:
 
 ```bash
 uvicorn news_normalizer.api:app --reload --host 127.0.0.1 --port 8000
 ```
 
-**Terminal 2**:
+Start the web workspace in a second terminal:
 
 ```bash
 cd web
@@ -138,87 +83,100 @@ npm install
 npm run dev
 ```
 
-- Interfaz nueva: `http://127.0.0.1:5173/results`
-- Cola y carga de URLs: `http://127.0.0.1:8000/`
-- Documentación HTTP: `http://127.0.0.1:8000/docs`
-- La extensión Brave MV2 de la v8/v9/v10 continúa funcionando, sin reinstalación.
+| Interface | URL |
+| --- | --- |
+| Graph workspace | http://127.0.0.1:5173/results |
+| Extraction queue | http://127.0.0.1:8000/ |
+| API documentation | http://127.0.0.1:8000/docs |
 
-### Mantener tu base existente
+To use Brave-assisted extraction, enable developer mode in `brave://extensions`, load the `brave-extension-mv2/` directory as an unpacked extension if supported, and keep the local API running.
 
-Desde la nueva carpeta, antes de arrancar FastAPI, señala la SQLite real de tu versión anterior:
+### CLI
 
 ```bash
-export NEWS_DB_PATH="/ruta/absoluta/a/tu/news.sqlite3"
+news-normalizer "https://example.com/article" --output article.json
 ```
 
-Se crean `graph_rule_sets` y `graph_node_rule_sets`, y se agregan campos al registro de aristas; no se modifican las noticias ni sus JSON. Haz una copia de seguridad del archivo SQLite antes de actualizar. También puedes copiar el archivo `data/news.sqlite3` anterior a la nueva carpeta.
+Replace the example URL with an actual news article. The CLI returns `newsArticle`, `trafilatura` and `nlp` JSON objects.
 
-## API nueva
+### Local configuration
 
-| Método | Ruta | Función |
-|---|---|---|
-| `GET/POST` | `/osint/rule-sets` | Listar y crear plantillas del banco |
-| `PUT/DELETE` | `/osint/rule-sets/{id}` | Editar o borrar plantillas personalizadas |
-| `PUT` | `/osint/nodes/{id}/rule-sets/{bankId}` | Asignar una copia editable a un nodo |
-| `DELETE` | `/osint/nodes/{id}/rule-sets/{bankId}` | Quitar la copia del nodo |
-| `POST` | `/osint/relations` | Crear una unión compuesta entre A y B |
-| `POST` | `/osint/relations/batch` | Crear hasta 100 uniones compuestas |
-| `PUT` | `/osint/relations/{id}` | Editar sus preguntas y anular la evaluación anterior |
-| `PUT` | `/osint/relations/{id}/nodes` | Cambiar los nodos A y B de la unión |
-| `POST` | `/osint/relations/{id}/decision` | Guardar las respuestas individuales y el resultado conjunto |
+| Variable | Purpose |
+| --- | --- |
+| `NEWS_DB_PATH` | SQLite path; defaults to `data/news.sqlite3` |
+| `LIGHTPANDA_CDP_URL` | Optional local Lightpanda WebSocket endpoint |
+| `NEWS_NORMALIZER_API_KEY` | Optional API key for protected extraction and queue endpoints; does not currently cover every graph endpoint |
+| `NEWS_NLP_SPACY_MODEL` | Override the spaCy model |
+| `NEWS_NLP_GLINER_MODEL` | Override the GLiNER model |
+| `NEWS_NLP_EMBEDDING_MODEL` | Override the KeyBERT embedding model |
 
-Los endpoints v10, `/jobs`, `/ws/queue`, `/ws/extension`, `/extension/result`, `/osint/questions`, `/osint/node-data`, `/article`, `/results`, `/nlp/reprocess` y los demás siguen disponibles.
+Back up existing SQLite data before upgrading. Keep the API bound to localhost; this prototype is not hardened for public deployment.
 
-## Validar
+## Workflow
+
+1. Submit article URLs to the extraction queue.
+2. Inspect normalized article data and NLP entities and topics.
+3. Explore observed graph relationships or create a custom node.
+4. Attach a question template, select JSON field paths, and configure thresholds and weights.
+5. Evaluate a relationship or classification circuit in the browser.
+6. Inspect evidence, individual model answers, scores and decisions; review the result before using it.
+
+Model downloads occur on first use. Laya evaluation requires the browser workspace to remain open. Incomplete or ambiguous model outputs should not be treated as verified facts.
+
+## Project structure
+
+```text
+news-normalizer/
+├── src/news_normalizer/
+│   ├── api.py
+│   ├── browser.py
+│   ├── pipeline.py
+│   ├── schema.py
+│   ├── enrichment.py
+│   ├── storage.py
+│   ├── worker.py
+│   ├── graph.py
+│   ├── graph_api.py
+│   ├── graph_storage.py
+│   ├── rule_sets.py
+│   ├── catalog.py
+│   ├── flow.py
+│   └── static/
+├── web/
+├── brave-extension-mv2/
+├── tests/
+├── CLASSIFICATION_CONTRACT.md
+├── GRAPH_CONTRACT.md
+├── pyproject.toml
+└── LICENSE
+```
+
+## Testing
 
 ```bash
 python -m pip install pytest httpx
 python -m pytest -q
 cd web
+npm install
+npm test
 npm run build
 ```
 
-La inferencia de Kevala se ejecuta en tu navegador, sin servicio comercial. La primera vez descargará el modelo a la caché del navegador; necesitas memoria y espacio para los pesos.
+The repository includes tests for extraction, storage, API endpoints, NLP, graph construction and classification contracts. End-to-end operation with live articles and models is not asserted by this README.
 
-## Referencias de diseño
+## Technical documentation
 
-- [n8n — editor visual](https://docs.n8n.io/courses/level-one/chapter-1/): biblioteca de nodos y configuración contextual.
-- [Langflow — editor y componentes](https://docs.langflow.org/concepts-overview): drag & drop y parámetros por componente.
-- [Vue Flow](https://vueflow.dev/): canvas, zoom, uniones y editor visual.
-- [Kevala / Laya](https://github.com/bvolpato/kevala): `noul`, `choice`, `score` en WASM.
+- [Graph contract](GRAPH_CONTRACT.md): node documents, projections, observations and evaluated edges.
+- [Classification contract](CLASSIFICATION_CONTRACT.md): question templates, processors, routing and classification results.
 
----
+## Limitations
 
-## v12: banco catalogado y circuitos de clasificación
+Model scores represent the output of the configured questions, not independently verified facts or calibrated probabilities. Extraction quality depends on the source website and available models. The application is designed for local use; public deployment requires additional authentication, network isolation and URL-fetching hardening.
 
-La v12 conserva la extracción con Lightpanda y Brave, los JSON de Newspaper4k y Trafilatura, la normalización NewsArticle, spaCy/GLiNER/RapidFuzz/KeyBERT, la cola WebSocket, SQLite, las menciones NLP, los topics compartidos y las preguntas del grafo anterior.
+## Author
 
-### Banco de preguntas
+Personal project by [scrntprcrz](https://github.com/scrntprcrz).
 
-El panel **Banco** ahora está agrupado por categoría y tiene búsqueda tolerante a errores tipográficos mediante Fuse.js. Busca por nombre, categoría, etiquetas o descripción. Puedes arrastrar una plantilla sobre cualquier nodo, modificar sus preguntas, asignar pesos, escoger respuestas que permiten avanzar y marcarla como **Predeterminada en noticias**. Las predeterminadas se muestran automáticamente en todas las noticias, incluidas las nuevas, sin ejecutar inferencias por el simple hecho de añadirlas.
+## License
 
-El catálogo incluye política (detección, encuadre, actos de gobierno, atribución de posturas y lenguaje cargado), relaciones y contraste entre noticias, países, empresas, NVIDIA, regulaciones e impacto económico.
-
-### Circuitos preconfigurados
-
-Desde **Banco → Circuitos** puedes crear:
-
-- **Política:** noticia → procesador con comprobación de contenido político y pregunta de encuadre `choice` → Izquierda / Centro / Derecha / Mixto / No determinable.
-- **NVIDIA:** noticia → procesador de relevancia y acción → Producto / Alianza / Finanzas / Regulación / Mención sin acción.
-- **Países:** noticia → procesador de efectos sobre Ecuador → Política pública / Economía / Seguridad / Solo mención. Puedes editar el documento del procesador y cambiar el país de referencia.
-
-Los destinos no tienen preguntas. Son nodos visuales con un contador de noticias que superaron las condiciones previas. La ruta se crea como configuración; **solo después de evaluar** aparecen noticias clasificadas. No se fabrican relaciones cuando no hay una respuesta de Laya.
-
-Para evaluar, selecciona un procesador en el grafo, elige la cantidad de noticias y pulsa **Evaluar noticias por este circuito**. El navegador carga Laya WASM bajo demanda, evalúa cada artículo secuencialmente y guarda en SQLite la respuesta por pregunta, probabilidad y decisión conjunta. Selecciona un destino para ver qué artículos llegaron y con qué probabilidad. Se puede repetir la evaluación sin duplicar filas.
-
-La evaluación requiere mantener abierto el frontend porque Laya se ejecuta en tu navegador, no en FastAPI. La instalación de paquetes de NLP no sustituye la carga del modelo Laya WASM.
-
-### Diferencia entre encuadre y sesgo del medio
-
-**Ground News no mide por sí mismo la orientación de cada artículo individual:** agrega clasificaciones de la publicación realizadas por organizaciones externas. En este proyecto, Laya propone hipótesis sobre el **encuadre de una noticia** a partir de su texto, no una etiqueta certificada del medio o de la persona que aparece citada. Si el contenido es puramente informativo o ambiguo, utiliza la salida **No determinable**. Antes de automatizar decisiones importantes, revisa muestras y calibra los umbrales.
-
-### Configuración y compatibilidad
-
-La tabla de bancos añade categoría, etiquetas y modo predeterminado, preservando la edición de bancos anteriores. Los resultados de circuitos y las rutas viven en tablas nuevas, separadas de los JSON originales. La migración corre al iniciar FastAPI. Para reutilizar una base antigua, configura `NEWS_DB_PATH` con su ruta absoluta y haz una copia de seguridad antes de iniciar la versión nueva.
-
-Desde la carpeta del proyecto, instala Python como antes usando los extras `api,nlp`, inicia FastAPI en `127.0.0.1:8000`, instala las dependencias del directorio `web` con npm y ejecuta Vite en `127.0.0.1:5173`. La extensión Brave MV2 existente sigue siendo compatible y no necesita reemplazo.
+[MIT](LICENSE).
